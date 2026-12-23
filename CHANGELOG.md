@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Filter large indexes faster: each keystroke resumes the previous matches where
+  they ended, and only candidates that can reach the requested limit are scored.
 - Score ambiguous alignments faster by skipping positions that cannot complete
   the query.
 

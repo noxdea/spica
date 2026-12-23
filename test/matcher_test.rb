@@ -62,6 +62,32 @@ class MatcherTest < Minitest::Test
     assert_equal [], session.matches(0)
   end
 
+  def test_random_sessions_equal_ranking_every_candidate
+    random = Random.new(7)
+    alphabets = [%w[a b c / _ .], %w[a b A B / -], ["a", "é", "É", "日", "İ", "/", "\u212A", "k"]]
+    settings = [{}, {tie_break: :index}, {path_mode: true}, {case_bonus: 0.3}, {case_bonus: -0.2}, {consecutive: 0.5},
+      {consecutive: 1.2345678}, {inner_gap: -0.001}, {case_sensitivity: :insensitive}, {max_length: 8}]
+    text = ->(alphabet, range) { Array.new(random.rand(range)) { alphabet.sample(random:) }.join }
+    settings.product(alphabets) do |options, alphabet|
+      index = Spica::Index.new(Array.new(60) { text.call(alphabet, 1..24) }, **options)
+      session = index.session
+      query = ""
+      30.times do |step|
+        index.add(text.call(alphabet, 1..24)) if step % 10 == 9
+        query = random.rand(4).zero? ? query[0...-1] : query + alphabet.sample(random:)
+        query = text.call(alphabet, 0..4) if random.rand(8).zero?
+        matcher = Spica::Matcher.new(query, index.options)
+        expected = index.candidates.filter_map { |candidate| (match = matcher.match(candidate)) && [candidate, match] }
+        expected.sort_by! { |candidate, match| [-match.score, options[:tie_break] ? 0 : candidate.length, candidate.index] }
+        session.query = query
+        [1, 5, 100].each do |limit|
+          assert_equal expected.first(limit).map(&:last), session.matches(limit), [options, query, limit].inspect
+        end
+        assert_equal expected.length, session.total_matches
+      end
+    end
+  end
+
   def test_limit_never_discards_candidates_needed_by_next_query
     session = Spica::Index.new(%w[ab ac ad ae]).session
     session.query = "a"

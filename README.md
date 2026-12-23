@@ -118,7 +118,7 @@ Build one index per candidate collection and one session per independent palette
 
 Indexes deduplicate identical text. Removing and re-adding a candidate assigns it a new registration ID. Input strings are copied when needed, and returned matches, positions, and result arrays are frozen.
 
-`Match#text` aliases `candidate`; `Match#index` is the stable registration ID. A session keeps the active prefix chain, while an unrelated query restarts from the full index. Display limits never discard candidates needed by the next query.
+`Match#text` aliases `candidate`; `Match#index` is the stable registration ID. A session keeps the active prefix chain, while an unrelated query restarts from the full index. Display limits never discard candidates needed by the next query. A session scores only the candidates that can still reach the requested limit; `total_matches` needs no scores.
 
 ### Zaniah command palettes and comboboxes
 

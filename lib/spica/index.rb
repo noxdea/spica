@@ -51,7 +51,9 @@ module Spica
   # separate sessions keep independent query history and reusable DP scratch.
   class Session
     # Session-owned cached match set, scorer and largest requested top list.
-    Snapshot = Struct.new(:candidates, :scores, :matcher, :top_limit, :top_matches)
+    # +ends+ holds where each earliest match ends, and +scores+ fills on demand.
+    # A single character is scored right away instead, which costs no more.
+    Snapshot = Struct.new(:candidates, :ends, :scores, :matcher, :top_limit, :top_matches)
     private_constant :Snapshot
     attr_reader :query
 
@@ -97,11 +99,15 @@ module Spica
     private
 
     def best_matches(state, limit)
-      candidates, scores = state.candidates, state.scores
+      candidates, scores, matcher = state.candidates, state.scores, state.matcher
       heap = []
       unless limit.zero?
         candidates.each_index do |index|
-          if heap.length < limit
+          full = heap.length == limit
+          next if full && !scores[index] && matcher.below?(candidates[index], scores[heap[0]])
+
+          scores[index] ||= matcher.score(candidates[index])
+          if !full
             heap << index
             child = heap.length - 1
             while child.positive?
@@ -126,7 +132,7 @@ module Spica
         end
       end
       heap.sort! { |a, b| compare(a, b, candidates, scores) }
-      heap.map { |index| state.matcher.match(candidates[index]) }.freeze
+      heap.map { |index| matcher.match(candidates[index]) }.freeze
     end
 
     def better?(a, b, candidates, scores)
@@ -154,17 +160,33 @@ module Spica
       prefix = @history.keys.select { |key| @query.start_with?(key) }.max_by(&:length)
       candidates = prefix ? @history[prefix].candidates : @index.candidates
       matcher = Matcher.new(@query, @index.options)
-      matched, scores = [], []
-      candidates.each do |candidate|
-        score = matcher.score(candidate)
-        next unless score
-        matched << candidate
-        scores << score
+      matched, scores, ends = [], [], nil
+      if matcher.size < 2
+        candidates.each do |candidate|
+          score = matcher.score(candidate)
+          next unless score
+          matched << candidate
+          scores << score
+        end
+      else
+        ends = []
+        # Resume each earlier match where it ended, unless case handling changed.
+        previous = @history[prefix] if prefix && matcher.same_case?(@history[prefix].matcher)
+        previous_ends = previous&.ends
+        known = previous_ends ? previous.matcher.size : 0
+        cursor = 0
+        candidates.each_with_index do |candidate, index|
+          cursor = previous_ends[index] if previous_ends
+          finish = matcher.reach(candidate, known, cursor)
+          next unless finish
+          matched << candidate
+          ends << finish
+        end
       end
       # Keep only the current prefix chain, including cached top lists so a
       # backspace never has to score or select those results again.
       @history.delete_if { |key, _| !@query.start_with?(key) }
-      @history[@query] = Snapshot.new(matched.freeze, scores.freeze, matcher)
+      @history[@query] = Snapshot.new(matched.freeze, ends, scores, matcher)
     end
   end
 end

@@ -152,6 +152,9 @@ module Spica
     # Shared empty non-ASCII membership list.
     EMPTY_CHARACTERS = [].freeze
 
+    # @return [Integer] query length in characters
+    attr_reader :size
+
     # @param query [String] query to preprocess once
     # @param options [Options] scoring policy
     def initialize(query, options = DEFAULT_OPTIONS)
@@ -174,8 +177,12 @@ module Spica
         @query_text = @query.join.freeze
       end
       @size = @query.length
+      # Rounded float weights could put a score above its bound.
+      @bounded = @contiguous_bound && @scale != 1.0 && @size.positive?
+      @adjacent = @consecutive + [@case_bonus, 0].max
+      @best_run = @max_bonus + (@size - 1) * @adjacent
       # Keep one object layout even when these caches remain unused.
-      @mask = @unicode = @latest = @positions_a = @positions_b = @scores_a = @scores_b = nil
+      @mask = @unicode = @pairs = @latest = @positions_a = @positions_b = @scores_a = @scores_b = nil
     rescue EncodingError => error
       raise ArgumentError, "query encoding: #{error.message}"
     end
@@ -196,7 +203,58 @@ module Spica
       Match.new(candidate: candidate.text, score: value / @scale, positions: @aligned.freeze, index: candidate.index).freeze
     end
 
+    # Whether another matcher compares characters the way this one does.
+    def same_case?(other) = @sensitive == other.sensitive
+
+    # End of the earliest subsequence match, resuming after the first +matched+
+    # query characters, which end at +cursor+. Session reuse needs no score here.
+    # @return [Integer, nil]
+    def reach(candidate, matched, cursor)
+      return if @size > candidate.length || (matched.zero? && @size > 2 && masked_out?(candidate))
+      chars = @sensitive ? candidate.chars : candidate.folded
+      while matched < @size
+        position = find(chars, @query[matched], cursor)
+        return unless position
+        cursor = position + 1
+        matched += 1
+      end
+      cursor
+    end
+
+    # Whether every alignment scores below +floor+, as far as a cheap upper
+    # bound can tell. The candidate must match.
+    def below?(candidate, floor)
+      gaps = candidate.length - @size
+      return false unless @bounded && gaps.positive? # exact text scores infinity
+      bound = gaps * @leading + @best_run
+      return true if bound / @scale < floor
+      return false unless @size > 2 && candidate.ascii_only? && @query_text.ascii_only?
+      # Two query characters that are never neighbours in the text cost a gap,
+      # and a position bonus instead of the consecutive bonus.
+      split = @inner - @leading + @max_bonus - @adjacent
+      return false unless split.negative?
+      chars = @sensitive ? candidate.chars : candidate.folded
+      @pairs ||= @query.each_cons(2).map(&:join)
+      splits = 0
+      @pairs.each do |pair|
+        next if chars.include?(pair)
+        splits += 1
+        return true if (bound + splits * split) / @scale < floor
+      end
+      splits.zero? && (bound + split) / @scale < floor && !chars.include?(@query_text)
+    end
+
+    protected
+
+    attr_reader :sensitive
+
     private
+
+    def masked_out?(candidate)
+      return false unless candidate.mask
+      prepare_mask unless @mask
+      (candidate.mask & @mask) != @mask || @unicode.any? { |character| !candidate.unicode || !candidate.unicode[character] }
+    end
 
     # Membership masks only help indexed candidates. Stateless calls and short
     # queries never inspect them, so avoid building their arbitrary-size integers.
@@ -249,10 +307,7 @@ module Spica
         return 0.0
       end
       return if m > n
-      if m > 2 && candidate.mask
-        prepare_mask unless @mask
-        return if (candidate.mask & @mask) != @mask || @unicode.any? { |character| !candidate.unicode || !candidate.unicode[character] }
-      end
+      return if m > 2 && masked_out?(candidate)
       chars = @sensitive ? candidate.chars : candidate.folded
       # A consecutive run starting at the strongest possible boundary reaches
       # the global DP upper bound. This is an exact shortcut, not a heuristic.

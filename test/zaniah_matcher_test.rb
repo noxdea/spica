@@ -25,6 +25,15 @@ class ZaniahMatcherTest < Minitest::Test
     assert_equal [[], []], Spica::ZaniahMatcher.new.match("", labels).map(&:ranges)
   end
 
+  def test_refined_queries_equal_fresh_matches
+    labels = ["Open File", "open folder", "Save", "日本 open", "Save", "Reopen", "Close"]
+    session = Zaniah::UI::Matcher::Session.new(labels, Spica::ZaniahMatcher.new)
+    ["", "o", "op", "ope", "opeF", "opeFi", "s", "sa"].each do |query|
+      assert_equal Spica::ZaniahMatcher.new.match(query, labels), session.results(query), query
+    end
+    assert_raises(ArgumentError) { Spica::ZaniahMatcher.new.refine([], "a") }
+  end
+
   def test_non_utf8_multibyte_labels_fail_before_returning_wrong_ranges
     assert_raises(ArgumentError) { Spica::ZaniahMatcher.new.match("é", ["é".encode(Encoding::ISO_8859_1)]) }
   end

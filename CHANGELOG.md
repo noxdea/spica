@@ -6,6 +6,7 @@
   they ended, and only candidates that can reach the requested limit are scored.
 - Score ambiguous alignments faster by skipping positions that cannot complete
   the query.
+- Add `Spica::ZaniahMatcher#refine` for incremental queries in Zaniah palettes.
 
 ## 0.2.0 — 2026-09-24
 

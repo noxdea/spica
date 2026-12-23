@@ -132,7 +132,7 @@ Zaniah::UI::CommandPalette.new(commands, matcher: matcher)
 # Or: Zaniah.configure { |config| config.matcher = matcher }
 ```
 
-The adapter preserves duplicate labels and reports each label's input-array index. This differs from `Spica::Match#index`, which identifies a deduplicated index entry. Non-UTF-8 multibyte labels are rejected because their original byte offsets cannot be used as Zaniah highlight ranges. The adapter does not implement optional incremental `refine`; Zaniah calls `match` on each query.
+The adapter preserves duplicate labels and reports each label's input-array index. This differs from `Spica::Match#index`, which identifies a deduplicated index entry. Non-UTF-8 multibyte labels are rejected because their original byte offsets cannot be used as Zaniah highlight ranges. It implements `refine`, so Zaniah narrows the previous matches while the user keeps typing.
 
 ## Configuration
 

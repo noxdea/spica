@@ -52,7 +52,7 @@ module Spica
   class Session
     # Session-owned cached match set, scorer and largest requested top list.
     # +ends+ holds where each earliest match ends, and +scores+ fills on demand.
-    # A single character is scored right away instead, which costs no more.
+    # One or two characters are scored right away instead, which costs less.
     Snapshot = Struct.new(:candidates, :ends, :scores, :matcher, :top_limit, :top_matches)
     private_constant :Snapshot
     attr_reader :query
@@ -161,7 +161,7 @@ module Spica
       candidates = prefix ? @history[prefix].candidates : @index.candidates
       matcher = Matcher.new(@query, @index.options)
       matched, scores, ends = [], [], nil
-      if matcher.size < 2
+      if matcher.size < 3
         candidates.each do |candidate|
           score = matcher.score(candidate)
           next unless score

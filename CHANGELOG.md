@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Score ambiguous alignments faster by skipping positions that cannot complete
+  the query.
+
 ## 0.2.0 — 2026-09-24
 
 - Add an optional Zaniah matcher adapter with stable duplicate indices and UTF-8 highlight ranges.

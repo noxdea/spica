@@ -175,7 +175,7 @@ module Spica
       end
       @size = @query.length
       # Keep one object layout even when these caches remain unused.
-      @mask = @unicode = @positions_a = @positions_b = @scores_a = @scores_b = nil
+      @mask = @unicode = @latest = @positions_a = @positions_b = @scores_a = @scores_b = nil
     rescue EncodingError => error
       raise ArgumentError, "query encoding: #{error.message}"
     end
@@ -222,6 +222,12 @@ module Spica
         offset += 1
       end
       nil
+    end
+
+    def find_last(chars, needle, offset)
+      return chars.rindex(needle, offset) if chars.is_a?(String)
+      offset -= 1 until chars[offset] == needle
+      offset
     end
 
     def bonus(candidate, position)
@@ -385,6 +391,15 @@ module Spica
 
     def score_ambiguous_alignment(candidate, chars, backtrack)
       n, m = candidate.length, @size
+      # Only positions that leave room for the characters after them matter.
+      latest = (@latest ||= [])
+      cursor = n
+      i = m
+      while (i -= 1) >= 0
+        cursor = find_last(chars, @query[i], cursor - 1)
+        latest[i] = cursor
+      end
+      earliest = 0
 
       previous_positions, current_positions = (@positions_a ||= []), (@positions_b ||= [])
       previous_scores, current_scores = (@scores_a ||= []), (@scores_b ||= [])
@@ -397,11 +412,13 @@ module Spica
         current_positions.clear
         current_scores.clear
         parent_row = [] if backtrack
-        position = find(chars, @query[i], i)
+        position = earliest = find(chars, @query[i], earliest)
+        earliest += 1
+        last = latest[i]
         previous_cursor = 0
         maximum = NEGATIVE_INFINITY
         maximum_index = nil
-        while position && position <= n - m + i
+        while position && position <= last
           if i.zero?
             value = position * @leading + bonus(candidate, position)
             parent_index = nil
@@ -412,10 +429,6 @@ module Spica
                 maximum, maximum_index = adjusted, previous_cursor
               end
               previous_cursor += 1
-            end
-            if maximum_index.nil?
-              position = find(chars, @query[i], position + 1)
-              next
             end
             separated = maximum + (position - 1) * @inner + bonus(candidate, position)
             adjacent = previous_cursor.positive? && previous_positions[previous_cursor - 1] == position - 1 ? previous_scores[previous_cursor - 1] + @consecutive : NEGATIVE_INFINITY

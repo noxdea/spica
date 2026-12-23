@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — 2026-12-24
 
 - Filter large indexes faster: each keystroke resumes the previous matches where
   they ended, and only candidates that can reach the requested limit are scored.

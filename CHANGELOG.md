@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 — 2026-12-28
 
 - Add `terms: true` to match the words of a query separately and in any order, so `user model` finds `app/models/user.rb`.
 - Accept options in `Spica::ZaniahMatcher.new`.

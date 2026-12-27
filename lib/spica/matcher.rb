@@ -5,17 +5,18 @@ module Spica
   Options = Struct.new(:case_sensitivity, :path_mode, :limit, :tie_break,
                        :consecutive, :boundary, :slash, :camel, :dot, :basename_bonus,
                        :leading_gap, :inner_gap, :trailing_gap, :case_bonus,
-                       :max_length, :max_query, keyword_init: true) do
+                       :max_length, :max_query, :terms, keyword_init: true) do
     attr_reader :scoring
     def initialize(case_sensitivity: :smart, path_mode: false, limit: 100,
                    tie_break: :shorter, consecutive: 1.0, boundary: 0.8,
                    slash: 0.9, camel: 0.7, dot: 0.6, basename_bonus: 0.2,
                    leading_gap: -0.005, inner_gap: -0.01, trailing_gap: -0.005,
-                   case_bonus: 0.0, max_length: 1024, max_query: 256)
+                   case_bonus: 0.0, max_length: 1024, max_query: 256, terms: false)
       super
       raise ArgumentError, "invalid case sensitivity" unless %i[smart sensitive insensitive].include?(case_sensitivity)
       raise ArgumentError, "invalid tie break" unless %i[shorter index].include?(tie_break)
       raise ArgumentError, "path_mode must be boolean" unless path_mode == true || path_mode == false
+      raise ArgumentError, "terms must be boolean" unless terms == true || terms == false
       raise ArgumentError, "limit must be nonnegative" unless limit.is_a?(Integer) && limit >= 0
       %i[max_length max_query].each { |name| raise ArgumentError, "#{name} must be positive" unless self[name].is_a?(Integer) && self[name].positive? }
       %i[consecutive boundary slash camel dot basename_bonus leading_gap inner_gap trailing_gap case_bonus].each do |name|
@@ -151,6 +152,16 @@ module Spica
     ASCII_CHARACTERS = Array.new(128) { |code| code.chr(Encoding::UTF_8).freeze }.freeze
     # Shared empty non-ASCII membership list.
     EMPTY_CHARACTERS = [].freeze
+
+    # A matcher for the query: with the terms option, one for each of its words.
+    # @return [Matcher, TermsMatcher]
+    def self.for(query, options = DEFAULT_OPTIONS)
+      return new(query, options) unless options.terms
+      raise ArgumentError, "query must be valid text" unless query.is_a?(String) && query.encoding.ascii_compatible? && query.valid_encoding?
+
+      terms = query.scan(/[^[:space:]]+/)
+      terms.length > 1 ? TermsMatcher.new(terms, options) : new(terms.first || "", options)
+    end
 
     # @return [Integer] query length in characters
     attr_reader :size
@@ -522,6 +533,32 @@ module Spica
         end
       end
       best
+    end
+  end
+
+  # Matches candidates that contain every term, in any order. Scores add up.
+  class TermsMatcher
+    def initialize(terms, options)
+      @matchers = terms.uniq.map { |term| Matcher.new(term, options) }
+    end
+
+    # @return [Float, nil] sum of the term scores, or nil for a non-match
+    def score(candidate)
+      total = 0.0
+      @matchers.each do |matcher|
+        value = matcher.score(candidate)
+        return unless value
+        total += value
+      end
+      total
+    end
+
+    # @return [Match, nil]
+    def match(candidate)
+      matches = @matchers.map { |matcher| matcher.match(candidate) || return }
+      # Array#sum rounds differently from score, which would reorder ties.
+      Match.new(candidate: candidate.text, score: matches.map(&:score).inject(0.0, :+),
+        positions: matches.flat_map(&:positions).uniq.sort.freeze, index: candidate.index).freeze
     end
   end
 end

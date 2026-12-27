@@ -17,14 +17,14 @@ module Spica
   # @raise [ArgumentError] on invalid text/options
   def self.match(query, candidate, options: DEFAULT_OPTIONS, **settings)
     options = Options.new(**options.to_h.merge(settings)) unless settings.empty?
-    Matcher.new(query, options).match(Candidate.new(candidate, 0, precompute_mask: false))
+    Matcher.for(query, options).match(Candidate.new(candidate, 0, precompute_mask: false))
   end
 
   # Compute a score without reconstructing highlighted positions.
   # @return [Float] score, or negative infinity if the query does not match
   def self.score(query, candidate, options: DEFAULT_OPTIONS, **settings)
     options = Options.new(**options.to_h.merge(settings)) unless settings.empty?
-    Matcher.new(query, options).score(Candidate.new(candidate, 0, precompute_mask: false)) || -Float::INFINITY
+    Matcher.for(query, options).score(Candidate.new(candidate, 0, precompute_mask: false)) || -Float::INFINITY
   end
 
   # One-shot ranked filtering. Reuse Index/Session for repeated queries.

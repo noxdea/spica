@@ -156,6 +156,7 @@ Spica.match("cf", "core/File.rb", options:)
 | `path_mode` | `false` | Adds `basename_bonus` to nonconsecutive basename matches |
 | `limit` | `100` | Default number of session results |
 | `tie_break` | `:shorter` | Prefer shorter candidates, or use `:index` for registration order |
+| `terms` | `false` | Match each word of the query by itself, in any order, and add up the scores |
 | `max_length` | `1024` | Longest candidate guaranteed to use optimal alignment |
 | `max_query` | `256` | Longest query guaranteed to use optimal alignment |
 
@@ -176,6 +177,14 @@ The scoring weights are also configurable:
 
 All weights must be finite real numbers. Default weights preserve the public fzy ranking cases; exact-case and basename bonuses are opt-in.
 
+With `terms: true`, spaces separate words instead of matching spaces, so
+`user model` finds `app/models/user.rb`:
+
+```ruby
+index = Spica::Index.new(paths, terms: true)
+matcher = Spica::ZaniahMatcher.new(terms: true) # for Zaniah palettes
+```
+
 ### Matching behavior
 
 - Smart case is insensitive unless the query contains an uppercase character.
@@ -184,7 +193,7 @@ All weights must be finite real numbers. Default weights preserve the public fzy
 - Positions are Unicode character offsets, not byte or grapheme-cluster indices.
 - Unicode text preserves positions through expanding lowercase mappings, but Spica does not normalize text or perform full Unicode case folding. For example, `ss` does not match `ß`.
 - Candidates longer than `max_length` or queries longer than `max_query` use bounded-memory greedy alignment when an exact fast path is unavailable. They remain valid subsequence matches, but their score and positions may not be optimal.
-- Spica does not provide edit distance, token rearrangement, transliteration, or phonetic matching.
+- Spica does not provide edit distance, transliteration, or phonetic matching.
 - Invalid text and options raise `ArgumentError`.
 
 ## Performance

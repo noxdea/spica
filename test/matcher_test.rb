@@ -62,6 +62,44 @@ class MatcherTest < Minitest::Test
     assert_equal [], session.matches(0)
   end
 
+  def test_terms_match_in_any_order
+    paths = ["app/models/user.rb", "app/models/order.rb", "user/model test.rb", "README.md"]
+    matches = Spica.filter("user  model", paths, terms: true)
+    assert_equal ["app/models/user.rb", "user/model test.rb"], matches.map(&:candidate)
+    assert_equal [4, 5, 6, 7, 8, 11, 12, 13, 14], matches.first.positions
+    assert_equal matches.map(&:candidate), Spica.filter("model\u3000user ", paths, terms: true).map(&:candidate)
+    assert_empty Spica.filter("user  model", paths)
+
+    assert_in_delta Spica.score("user", paths[0]) + Spica.score("mod", paths[0]), Spica.score("user mod", paths[0], terms: true)
+    assert_equal Spica.match("user", paths[0]), Spica.match(" user ", paths[0], terms: true)
+    assert_equal [], Spica.match(" ", paths[0], terms: true).positions
+    assert_equal(-Float::INFINITY, Spica.score("user xyz", paths[0], terms: true))
+    # Each term decides about case for itself.
+    assert_equal ["README.md"], Spica.filter("READ MD", paths, terms: true, case_sensitivity: :insensitive).map(&:candidate)
+    assert_empty Spica.filter("READ MD", paths, terms: true)
+    assert_equal ["README.md"], Spica.filter("READ md", paths, terms: true).map(&:candidate)
+    assert_raises(ArgumentError) { Spica::Options.new(terms: 1) }
+    assert_raises(ArgumentError) { Spica.match("\xFF", "a", terms: true) }
+  end
+
+  def test_random_term_sessions_equal_fresh_filters
+    random = Random.new(9)
+    alphabet = ["a", "b", "C", "/", " ", "日"]
+    text = ->(range) { Array.new(random.rand(range)) { alphabet.sample(random:) }.join }
+    index = Spica::Index.new(Array.new(200) { text.call(1..14) }, terms: true)
+    session, query = index.session, ""
+    800.times do
+      query = random.rand(4).zero? ? query[0...-1] : query + alphabet.sample(random:)
+      query = text.call(0..4) if random.rand(8).zero?
+      session.query = query
+      expected = index.candidates.filter_map { |candidate| Spica.match(query, candidate.text, terms: true)&.then { |match| [candidate, match] } }
+        .sort_by { |candidate, match| [-match.score, candidate.length, candidate.index] }
+      assert_equal expected.length, session.total_matches, query.inspect
+      assert_equal expected.first(20).map { |candidate, match| [candidate.text, match.positions] },
+        session.matches(20).map { |match| [match.candidate, match.positions] }, query.inspect
+    end
+  end
+
   def test_random_sessions_equal_ranking_every_candidate
     random = Random.new(7)
     alphabets = [%w[a b c / _ .], %w[a b A B / -], ["a", "é", "É", "日", "İ", "/", "\u212A", "k"]]

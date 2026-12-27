@@ -17,6 +17,11 @@ module Spica
     end
     private_constant :Results
 
+    # @param options [Options] scoring policy; limit and tie_break do not apply
+    def initialize(options: DEFAULT_OPTIONS, **settings)
+      @options = settings.empty? ? options : Options.new(**options.to_h.merge(settings))
+    end
+
     def match(query, labels)
       search(query, labels, labels.each_index, [])
     end
@@ -31,7 +36,7 @@ module Spica
     private
 
     def search(query, labels, indices, candidates)
-      matcher = Matcher.new(query)
+      matcher = Matcher.for(query, @options)
       if query.empty?
         matches = indices.map { |index| Zaniah::UI::Matcher::Match.new(index: index, score: 0.0, ranges: []) }
         return Results.new(matches, labels, candidates)

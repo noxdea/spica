@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add `terms: true` to match the words of a query separately and in any order, so `user model` finds `app/models/user.rb`.
+- Accept options in `Spica::ZaniahMatcher.new`.
+
 ## 0.2.1 — 2026-12-24
 
 - Filter large indexes faster: each keystroke resumes the previous matches where

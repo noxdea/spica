@@ -34,6 +34,14 @@ class ZaniahMatcherTest < Minitest::Test
     assert_raises(ArgumentError) { Spica::ZaniahMatcher.new.refine([], "a") }
   end
 
+  def test_options_apply_to_labels
+    labels = ["Open File", "File: Open", "Save"]
+    session = Zaniah::UI::Matcher::Session.new(labels, Spica::ZaniahMatcher.new(terms: true))
+    assert_equal [0, 1], session.results("open fi").map(&:index).sort
+    assert_equal [0...3, 6...7], session.results("open fil").find { |match| match.index == 1 }.ranges.then { |ranges| [ranges[0].begin...ranges[2].end, ranges[3]] }
+    assert_equal [0], Spica::ZaniahMatcher.new.match("open fi", labels).map(&:index)
+  end
+
   def test_non_utf8_multibyte_labels_fail_before_returning_wrong_ranges
     assert_raises(ArgumentError) { Spica::ZaniahMatcher.new.match("é", ["é".encode(Encoding::ISO_8859_1)]) }
   end

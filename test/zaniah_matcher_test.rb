@@ -42,6 +42,15 @@ class ZaniahMatcherTest < Minitest::Test
     assert_equal [0], Spica::ZaniahMatcher.new.match("open fi", labels).map(&:index)
   end
 
+  def test_results_are_ordered_by_score_length_and_index
+    labels = ["xx open", "open file", "open", "reopen", "openings", "opencast", "other"]
+    matches = Spica::ZaniahMatcher.new.match("open", labels)
+    assert_equal [2, 4, 5, 1, 0, 3], matches.map(&:index)
+    assert_equal matches.map { |match| Spica.score("open", labels[match.index]) }, matches.map(&:score)
+    assert_equal [0.0], Spica::ZaniahMatcher.new.match("", ["a"]).map(&:score)
+    assert_equal [0], Spica::ZaniahMatcher.new(options: Spica::Options.new(case_sensitivity: :sensitive)).match("o", ["o", "O"]).map(&:index)
+  end
+
   def test_non_utf8_multibyte_labels_fail_before_returning_wrong_ranges
     assert_raises(ArgumentError) { Spica::ZaniahMatcher.new.match("é", ["é".encode(Encoding::ISO_8859_1)]) }
   end
